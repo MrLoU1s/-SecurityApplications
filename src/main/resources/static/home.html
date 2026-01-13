@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Security Application Home</title>
+    <style>
+        body { font-family: sans-serif; margin: 20px; }
+        .container { max-width: 800px; margin: 0 auto; }
+        .section { margin-bottom: 20px; padding: 15px; border: 1px solid #ccc; border-radius: 5px; }
+        h2 { margin-top: 0; }
+        label { display: block; margin-bottom: 5px; }
+        input { width: 100%; padding: 8px; margin-bottom: 10px; box-sizing: border-box; }
+        button { padding: 10px 15px; background-color: #007bff; color: white; border: none; cursor: pointer; }
+        button:hover { background-color: #0056b3; }
+        #postList { list-style: none; padding: 0; }
+        .post-item { border-bottom: 1px solid #eee; padding: 10px 0; }
+        .hidden { display: none; }
+        .error { color: red; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Security App Dashboard</h1>
+
+    <div id="authSection">
+        <div class="section">
+            <h2>Login</h2>
+            <form id="loginForm">
+                <label for="loginEmail">Email:</label>
+                <input type="email" id="loginEmail" required>
+                <label for="loginPassword">Password:</label>
+                <input type="password" id="loginPassword" required>
+                <button type="submit">Login</button>
+                <p class="error" id="loginError"></p>
+            </form>
+        </div>
+
+        <div class="section">
+            <h2>Sign Up</h2>
+            <form id="signupForm">
+                <label for="signupEmail">Email:</label>
+                <input type="email" id="signupEmail" required>
+                <label for="signupPassword">Password:</label>
+                <input type="password" id="signupPassword" required>
+                <label for="signupName">Name:</label>
+                <input type="text" id="signupName" required>
+                <button type="submit">Sign Up</button>
+                <p class="error" id="signupError"></p>
+            </form>
+        </div>
+    </div>
+
+    <div id="mainContent" class="hidden">
+        <div class="section">
+            <p>Welcome! <button id="logoutBtn" style="background-color: #dc3545;">Logout</button></p>
+        </div>
+
+        <div class="section">
+            <h2>Create New Post</h2>
+            <form id="createPostForm">
+                <label for="postTitle">Title:</label>
+                <input type="text" id="postTitle" required>
+                <label for="postDescription">Description:</label>
+                <input type="text" id="postDescription" required>
+                <button type="submit">Create Post</button>
+            </form>
+        </div>
+
+        <div class="section">
+            <h2>All Posts</h2>
+            <button id="refreshPostsBtn">Refresh Posts</button>
+            <ul id="postList"></ul>
+        </div>
+    </div>
+</div>
+
+<script>
+    const API_BASE_URL = 'http://localhost:8080'; // Adjust if port is different
+    let accessToken = localStorage.getItem('accessToken');
+
+    const authSection = document.getElementById('authSection');
+    const mainContent = document.getElementById('mainContent');
+    const loginForm = document.getElementById('loginForm');
+    const signupForm = document.getElementById('signupForm');
+    const createPostForm = document.getElementById('createPostForm');
+    const postList = document.getElementById('postList');
+    const logoutBtn = document.getElementById('logoutBtn');
+    const refreshPostsBtn = document.getElementById('refreshPostsBtn');
+
+    function updateUI() {
+        if (accessToken) {
+            authSection.classList.add('hidden');
+            mainContent.classList.remove('hidden');
+            fetchPosts();
+        } else {
+            authSection.classList.remove('hidden');
+            mainContent.classList.add('hidden');
+        }
+    }
+
+    async function login(email, password) {
+        try {
+            const response = await fetch(`${API_BASE_URL}/auth/login`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email, password })
+            });
+            if (!response.ok) throw new Error('Login failed');
+            const data = await response.json();
+            accessToken = data.accessToken;
+            localStorage.setItem('accessToken', accessToken);
+            updateUI();
+        } catch (error) {
+            document.getElementById('loginError').textContent = error.message;
+        }
+    }
+
+    async function signup(email, password, name) {
+        try {
+            const response = await fetch(`${API_BASE_URL}/auth/signup`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email, password, name })
+            });
+            if (!response.ok) throw new Error('Signup failed');
+            alert('Signup successful! Please login.');
+            signupForm.reset();
+        } catch (error) {
+            document.getElementById('signupError').textContent = error.message;
+        }
+    }
+
+    async function fetchPosts() {
+        try {
+            const response = await fetch(`${API_BASE_URL}/posts`, {
+                headers: { 'Authorization': `Bearer ${accessToken}` }
+            });
+            if (response.status === 401 || response.status === 403) {
+                // Token might be expired, try refresh (simplified for this basic page)
+                // For now, just logout
+                logout();
+                return;
+            }
+            const posts = await response.json();
+            renderPosts(posts);
+        } catch (error) {
+            console.error('Error fetching posts:', error);
+        }
+    }
+
+    function renderPosts(posts) {
+        postList.innerHTML = '';
+        posts.forEach(post => {
+            const li = document.createElement('li');
+            li.className = 'post-item';
+            li.innerHTML = `<strong>${post.title}</strong><br>${post.description}`;
+            postList.appendChild(li);
+        });
+    }
+
+    async function createPost(title, description) {
+        try {
+            const response = await fetch(`${API_BASE_URL}/posts`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${accessToken}`
+                },
+                body: JSON.stringify({ title, description })
+            });
+            if (response.ok) {
+                createPostForm.reset();
+                fetchPosts();
+            } else {
+                alert('Failed to create post');
+            }
+        } catch (error) {
+            console.error('Error creating post:', error);
+        }
+    }
+
+    function logout() {
+        accessToken = null;
+        localStorage.removeItem('accessToken');
+        updateUI();
+    }
+
+    loginForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const email = document.getElementById('loginEmail').value;
+        const password = document.getElementById('loginPassword').value;
+        login(email, password);
+    });
+
+    signupForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const email = document.getElementById('signupEmail').value;
+        const password = document.getElementById('signupPassword').value;
+        const name = document.getElementById('signupName').value;
+        signup(email, password, name);
+    });
+
+    createPostForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const title = document.getElementById('postTitle').value;
+        const description = document.getElementById('postDescription').value;
+        createPost(title, description);
+    });
+
+    logoutBtn.addEventListener('click', logout);
+    refreshPostsBtn.addEventListener('click', fetchPosts);
+
+    // Initial check
+    updateUI();
+</script>
+
+</body>
+</html>
